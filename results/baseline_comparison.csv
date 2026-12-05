@@ -1,0 +1,7 @@
+method,attack_bypass_%,user_mfa_prompts_%
+Password only,100.0,0.0
+Always MFA,0.0,100.0
+IP-only RBA,21.5,30.1
+Keystroke only,45.2,4.8
+Device only,30.0,20.0
+Proposed model,7.9,22.1

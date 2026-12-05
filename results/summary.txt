@@ -1,0 +1,27 @@
+RISK-BASED AUTHENTICATION - SIMULATION SUMMARY
+Dataset: DSL-StrongPasswordData.csv  (51 subjects, 20400 samples)
+Simulated login attempts: 10200  (seed 42)
+Weights: keystroke 0.4, device 0.35, context 0.25
+Thresholds: LOW < 0.3 <= MEDIUM < 0.7 <= HIGH
+
+Keystroke signal EER (scaled Manhattan): mean 0.096, std 0.069
+
+Decision per scenario (% of attempts):
+level                                LOW  MEDIUM  HIGH  mean_risk
+scenario                                                         
+G1 Genuine, usual device            97.4     2.6   0.0      0.116
+G2 Genuine, new device               0.0    96.9   3.1      0.513
+A1 Stolen password, own device       0.0    22.7  77.3      0.804
+A2 Stolen password, victim device   26.5    73.5   0.0      0.387
+A3 Stolen password + forged typing   0.0    93.9   6.1      0.579
+
+Comparison with baselines:
+        method  attack_bypass_%  user_mfa_prompts_%
+ Password only            100.0                 0.0
+    Always MFA              0.0               100.0
+   IP-only RBA             21.5                30.1
+Keystroke only             45.2                 4.8
+   Device only             30.0                20.0
+Proposed model              7.9                22.1
+
+Proposed model: 7.9% of attacks passed with no extra check, 22.1% of genuine logins were asked for OTP.

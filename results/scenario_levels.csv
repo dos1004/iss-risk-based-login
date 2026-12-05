@@ -1,0 +1,6 @@
+scenario,LOW,MEDIUM,HIGH,mean_risk
+"G1 Genuine, usual device",97.4,2.6,0.0,0.116
+"G2 Genuine, new device",0.0,96.9,3.1,0.513
+"A1 Stolen password, own device",0.0,22.7,77.3,0.804
+"A2 Stolen password, victim device",26.5,73.5,0.0,0.387
+A3 Stolen password + forged typing,0.0,93.9,6.1,0.579
