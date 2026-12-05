@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>ISS University – Risk-Based Login</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#f5f6f8; --card:#fff; --ink:#1d2330; --muted:#6b7280; --line:#e3e6eb;
+          --low:#1f8a4c; --med:#c98a06; --high:#c0392b; --accent:#2f5bd3; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width:1000px; margin:28px auto; padding:0 16px; display:grid; grid-template-columns:1fr 1fr; gap:18px; }
+  header { grid-column:1/-1; display:flex; justify-content:space-between; align-items:end; flex-wrap:wrap; gap:8px; }
+  h1 { margin:0; font-size:22px; } h1 small { display:block; font-size:13px; color:var(--muted); font-weight:400; margin-top:4px; }
+  .pill { font-size:12px; padding:3px 9px; border-radius:999px; border:1px solid var(--line); background:#fff; margin-left:6px; }
+  .pill.on { border-color:var(--low); color:var(--low); } .pill.off { border-color:var(--high); color:var(--high); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:20px; }
+  .card h2 { margin:0 0 12px; font-size:15px; }
+  .wide { grid-column:1/-1; }
+  label { display:block; font-size:12px; color:var(--muted); margin:10px 0 4px; }
+  input, select { width:100%; padding:9px 10px; border:1px solid var(--line); border-radius:6px; font-size:14px; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  button { margin-top:14px; padding:9px 14px; border:1px solid var(--line); background:#fff; border-radius:6px; cursor:pointer; font-size:13px; }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .hint { font-size:12px; color:var(--muted); margin-top:8px; }
+  .msg { font-size:13px; margin-top:10px; min-height:18px; }
+  .err { color:var(--high); } .ok { color:var(--low); }
+  .badge { display:inline-block; padding:5px 13px; border-radius:999px; color:#fff; font-weight:600; font-size:14px; }
+  .LOW{background:var(--low);} .MEDIUM{background:var(--med);} .HIGH{background:var(--high);}
+  table { width:100%; border-collapse:collapse; font-size:13px; margin-top:10px; }
+  td, th { text-align:left; padding:6px 4px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:500; }
+  .otp { font-size:24px; letter-spacing:8px; text-align:center; }
+  .check { display:flex; align-items:center; gap:8px; font-size:13px; margin-top:12px; } .check input { width:auto; }
+  .hidden { display:none; }
+  .log td { font-size:12px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>ISS University – Sign in
+      <small>Risk-based login: Python Risk Engine + Keycloak OTP</small></h1>
+    <div id="health"></div>
+  </header>
+
+  <!-- Step 1: sign in -->
+  <section class="card" id="signinCard">
+    <h2>Sign in</h2>
+    <label for="username">Username</label>
+    <input id="username" value="student1" autocomplete="off">
+    <label for="password">Password (typing rhythm is recorded)</label>
+    <input id="password" type="password" autocomplete="off">
+    <label for="resource">Where do you want to go?</label>
+    <select id="resource">
+      <option value="low">Student portal (low sensitivity)</option>
+      <option value="medium">Personal records (medium)</option>
+      <option value="high">Admin panel / grades database (high)</option>
+    </select>
+    <button class="primary" onclick="signIn()">Sign in</button>
+    <button onclick="clearPw()">Clear</button>
+    <div class="msg" id="signinMsg"></div>
+    <div class="hint"><a href="#" onclick="show('recoverCard'); return false;">Lost your phone? Use a recovery code</a></div>
+  </section>
+
+  <!-- Account recovery (lost authenticator) -->
+  <section class="card hidden" id="recoverCard">
+    <h2>Account recovery – lost authenticator</h2>
+    <div class="hint">Your password + one recovery code removes the lost authenticator. You will NOT be signed in:
+      you must set up a new authenticator and then sign in normally.</div>
+    <label for="rUser">Username</label><input id="rUser" autocomplete="off">
+    <label for="rPw">Password</label><input id="rPw" type="password" autocomplete="off">
+    <label for="rCode">Recovery code</label><input id="rCode" placeholder="XXXX-XXXX" autocomplete="off">
+    <button class="primary" onclick="recover()">Recover account</button>
+    <button onclick="show('recoverCard', false)">Close</button>
+    <div class="msg" id="recoverMsg"></div>
+  </section>
+
+  <!-- Step 2: OTP -->
+  <section class="card hidden" id="otpCard">
+    <h2>Extra check needed</h2>
+    <div id="otpRisk"></div>
+    <label for="otp">6-digit code from your authenticator app</label>
+    <input id="otp" class="otp" maxlength="6" inputmode="numeric" autocomplete="one-time-code">
+    <button class="primary" onclick="verifyOtp()">Verify</button>
+    <button onclick="reset()">Cancel</button>
+    <div class="msg" id="otpMsg"></div>
+  </section>
+
+  <!-- Test mode: simulate attackers (only visible when the gateway runs in test mode) -->
+  <section class="card hidden" id="testCard">
+    <h2>Test mode – simulate conditions</h2>
+    <div class="row">
+      <div><label for="tIp">IP address (blank = real)</label><input id="tIp" placeholder="e.g. 185.20.30.40"></div>
+      <div><label for="tHour">Login hour (blank = now)</label><input id="tHour" type="number" min="0" max="23" placeholder="0–23"></div>
+    </div>
+    <label class="check"><input type="checkbox" id="tDevice"> Use a different device (attacker's laptop)</label>
+    <label for="tAccessHour">Hour for access checks in the portal (blank = now)</label>
+    <input id="tAccessHour" type="number" min="0" max="23" placeholder="0–23">
+    <div class="hint">For security testing only. Disabled when the gateway is not in test mode.</div>
+  </section>
+
+  <!-- Result -->
+  <section class="card wide hidden" id="resultCard">
+    <h2 id="resultTitle">Result</h2>
+    <div id="result"></div>
+  </section>
+
+  <!-- Portal: access control (RBAC + ABAC) -->
+  <section class="card wide hidden" id="portalCard">
+    <h2>University portal</h2>
+    <div id="sessionInfo" class="hint"></div>
+    <div id="resourceButtons"></div>
+    <div id="accessResult"></div>
+    <div id="stepUpBox" class="hidden" style="margin-top:12px">
+      <b>Extra check needed for this resource.</b> Confirm with your password and authenticator code:
+      <div class="row">
+        <div><label for="suPw">Password</label><input id="suPw" type="password" autocomplete="off"></div>
+        <div><label for="suOtp">6-digit code</label><input id="suOtp" class="otp" maxlength="6" inputmode="numeric"></div>
+      </div>
+      <button class="primary" onclick="stepUp()">Verify and continue</button>
+      <div class="msg" id="stepUpMsg"></div>
+    </div>
+    <div style="margin-top:14px">
+      <button onclick="makeCodes()">Create recovery codes</button>
+      <div id="codesBox" class="msg"></div>
+    </div>
+  </section>
+
+  <!-- Register typing pattern (after OTP-verified login) -->
+  <section class="card wide hidden" id="enrollCard">
+    <h2>Register your typing pattern</h2>
+    <div class="hint">Type your password the way you normally do, then press "Save sample". 5 samples are needed (10 is better).</div>
+    <label for="enrollPw">Password</label>
+    <input id="enrollPw" type="password" autocomplete="off">
+    <button class="primary" onclick="saveSample()">Save sample</button>
+    <button onclick="clearEnroll()">Clear</button>
+    <div class="msg" id="enrollMsg"></div>
+  </section>
+
+  <!-- Security log (test mode) -->
+  <section class="card wide hidden" id="logCard">
+    <h2>Security log <button onclick="loadLog()" style="margin:0 0 0 8px">Refresh</button></h2>
+    <div id="log"></div>
+  </section>
+</main>
+
+<script>
+let events = [], enrollEvents = [], loginId = null, session = null, testMode = false;
+
+function capture(el, arr) {
+  el.addEventListener("keydown", e => { if (e.key !== "Enter") arr().push({ key: e.key, type: "down", t: performance.now() }); });
+  el.addEventListener("keyup",   e => { if (e.key !== "Enter") arr().push({ key: e.key, type: "up",   t: performance.now() }); });
+}
+const pw = document.getElementById("password"), epw = document.getElementById("enrollPw");
+capture(pw, () => events); capture(epw, () => enrollEvents);
+pw.addEventListener("keydown", e => { if (e.key === "Enter") signIn(); });
+document.getElementById("otp").addEventListener("keydown", e => { if (e.key === "Enter") verifyOtp(); });
+
+const $ = id => document.getElementById(id);
+const show = (id, on = true) => $(id).classList.toggle("hidden", !on);
+function msg(id, text, ok = false) { $(id).textContent = text; $(id).className = "msg " + (ok ? "ok" : "err"); }
+function clearPw() { pw.value = ""; events = []; pw.focus(); }
+function clearEnroll() { epw.value = ""; enrollEvents = []; epw.focus(); }
+
+function device() {
+  if (testMode && $("tDevice").checked)
+    return { user_agent: "Mozilla/5.0 (X11; Linux x86_64) Firefox/128.0", platform: "Linux",
+             screen: "1366x768", timezone: "Europe/Berlin", language: "de-DE" };
+  return { user_agent: navigator.userAgent, platform: navigator.userAgentData?.platform || navigator.platform || "",
+           screen: `${screen.width}x${screen.height}`, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+           language: navigator.language };
+}
+
+async function api(path, body, headers = {}) {
+  const r = await fetch(path, { method: body ? "POST" : "GET",
+    headers: { "Content-Type": "application/json", ...headers }, body: body ? JSON.stringify(body) : undefined });
+  const d = await r.json();
+  if (!r.ok) throw new Error(d.detail || r.statusText);
+  return d;
+}
+
+function riskHtml(d) {
+  const s = d.signals || {}, k = s.keystroke || {}, dv = s.device || {}, c = s.context || {};
+  const row = (n, x, det) => x.score === undefined ? "" : `<tr><td><b>${n}</b></td><td>${x.score.toFixed(2)}</td><td>${det}</td></tr>`;
+  return `<span class="badge ${d.risk_level}">${d.risk_level} RISK</span>
+    <span style="margin-left:10px;font-size:14px">score <b>${(d.risk_score ?? 0).toFixed(3)}</b></span>
+    <table><tr><th>Signal</th><th>Score</th><th>Details</th></tr>
+      ${row("Keystroke", k, k.distance !== undefined ? `distance ${k.distance} (threshold ${k.threshold})` : (k.reason || ""))}
+      ${row("Device", dv, dv.match || dv.reason || "")}
+      ${row("Context", c, [c.time, c.ip, c.resource && "resource " + c.resource].filter(Boolean).join(" · "))}
+    </table>
+    <p style="font-size:13px"><b>Reasons:</b> ${d.reasons?.length ? d.reasons.join("; ") : "none – login looks normal"}</p>`;
+}
+
+async function signIn() {
+  const username = $("username").value.trim(), password = pw.value;
+  if (!username || !password) return msg("signinMsg", "Enter username and password.");
+  const body = { username, password, keystroke_events: events.length ? events : null,
+                 device: device(), resource: $("resource").value };
+  if (testMode) body.test = { ip: $("tIp").value.trim() || null, hour: $("tHour").value === "" ? null : Number($("tHour").value) };
+  msg("signinMsg", "Checking…", true);
+  try {
+    const d = await api("/api/login", body);
+    clearPw(); handle(d);
+  } catch (e) { msg("signinMsg", e.message); clearPw(); }
+}
+
+function handle(d) {
+  show("resultCard", false); show("enrollCard", false);
+  if (d.status === "otp_required") {
+    loginId = d.login_id; show("otpCard"); show("signinCard", false);
+    if (d.reasons) $("otpRisk").innerHTML = riskHtml(d);   // keep the risk box after a wrong code
+    $("otpMsg").textContent = d.message || ""; $("otpMsg").className = "msg err";
+    $("otp").value = ""; $("otp").focus();
+  } else if (d.status === "success") {
+    show("otpCard", false); show("signinCard", false); show("resultCard");
+    $("resultTitle").textContent = `Welcome, ${d.username}`;
+    $("result").innerHTML = riskHtml(d) +
+      `<p style="font-size:13px">Signed in ${d.otp_used ? "with password + OTP" : "with password only"} · roles: <b>${d.roles.join(", ") || "none"}</b>
+       · typing profile: ${d.keystroke_profile_ready ? "ready" : `not ready (${d.keystroke_samples} samples)`}</p>
+       <button onclick="reset()">Sign out</button>`;
+    session = d.session;
+    if (!d.keystroke_profile_ready && d.otp_used) { show("enrollCard"); msg("enrollMsg", "", true); }
+    loadPortal();
+  } else if (d.status === "account_setup_needed") {
+    show("otpCard", false); show("signinCard"); show("resultCard"); $("resultTitle").textContent = "Finish setting up your account";
+    $("result").innerHTML = riskHtml(d) + `<p>${d.message}</p><p>Open <a href="${d.setup_url}" target="_blank">${d.setup_url}</a>,
+      sign in and follow the steps, then come back and sign in again.</p>`;
+    msg("signinMsg", ""); loginId = null;
+  } else if (d.status === "otp_not_set_up") {
+    show("resultCard"); $("resultTitle").textContent = "Authenticator app needed";
+    $("result").innerHTML = riskHtml(d) + `<p>${d.message}</p><p>Set it up here, then sign in again:
+      <a href="${d.setup_url}" target="_blank">${d.setup_url}</a> → Account security → Signing in → Set up Authenticator application</p>`;
+    msg("signinMsg", "");
+  } else {
+    msg(loginId ? "otpMsg" : "signinMsg", d.message || "Login failed");
+    if (d.message && d.message.includes("again")) reset(false);
+  }
+  if (testMode) loadLog();
+}
+
+async function verifyOtp() {
+  try { handle(await api("/api/otp", { login_id: loginId, otp: $("otp").value })); }
+  catch (e) { msg("otpMsg", e.message); }
+}
+
+async function saveSample() {
+  if (!enrollEvents.length) return msg("enrollMsg", "Type your password first.");
+  try {
+    const d = await api("/api/enroll", { events: enrollEvents }, { "X-Session": session });
+    msg("enrollMsg", d.profile_ready ? `Saved sample ${d.samples} – typing profile is ready ✅ (more samples make it better)`
+                                     : `Saved sample ${d.samples} – ${d.needed} more needed`, true);
+  } catch (e) { msg("enrollMsg", e.message); }
+  clearEnroll();
+}
+
+function reset(clearMsgs = true) {
+  if (session) fetch("/api/logout", { method: "POST", headers: { "X-Session": session } });
+  loginId = null; session = null; lastResource = null;
+  show("otpCard", false); show("signinCard"); show("enrollCard", false); show("portalCard", false);
+  $("accessResult").innerHTML = ""; $("codesBox").textContent = ""; show("stepUpBox", false);
+  if (clearMsgs) { show("resultCard", false); msg("signinMsg", ""); }
+  clearPw();
+}
+
+// ---------------- portal: access control
+let lastResource = null;
+const hdrs = () => { const h = { "X-Session": session };
+  if (testMode && $("tAccessHour").value !== "") h["X-Test-Hour"] = $("tAccessHour").value; return h; };
+
+async function loadPortal() {
+  try {
+    const s = await api("/api/session", null, { "X-Session": session });
+    show("portalCard");
+    $("sessionInfo").innerHTML = `Signed in as <b>${s.username}</b> · role <b>${s.roles.join(", ") || "none"}</b> ·
+      department <b>${s.department || "none"}</b> · login risk <b>${s.risk_level}</b> ·
+      ${s.otp_verified ? "OTP verified" : "password only"} · device ${s.trusted_device ? "trusted" : "not trusted"}`;
+    $("resourceButtons").innerHTML = Object.entries(s.resources)
+      .map(([id, label]) => `<button onclick="openResource('${id}')">${label}</button> `).join("");
+  } catch (e) { /* not signed in */ }
+}
+
+async function openResource(id) {
+  lastResource = id; show("stepUpBox", false);
+  try {
+    const d = await api(`/api/resource/${id}`, null, hdrs());
+    const color = { ALLOW: "LOW", DENY: "HIGH", STEP_UP: "MEDIUM" }[d.decision];
+    let html = `<p><b>${d.label || id}</b> (sensitivity ${d.sensitivity || "?"}) → <span class="badge ${color}">${d.decision}</span></p>
+      <table><tr><th>Check</th><th>Result</th><th>Details</th></tr>` +
+      d.checks.map(c => `<tr><td>${c.rule}</td><td>${c.passed ? "✓ pass" : "✗ fail"}</td><td>${c.detail}</td></tr>`).join("") + "</table>";
+    if (d.decision === "ALLOW" && id === "admin_users") html += adminTable(d.content);
+    else if (d.decision === "ALLOW") html += `<pre style="font-size:12px;background:#f5f6f8;padding:8px">${JSON.stringify(d.content, null, 2)}</pre>`;
+    $("accessResult").innerHTML = html;
+    if (d.decision === "STEP_UP") { show("stepUpBox"); $("suPw").focus(); }
+  } catch (e) { $("accessResult").innerHTML = `<p class="err">${e.message}</p>`; }
+  if (testMode) loadLog();
+}
+
+function adminTable(users) {
+  return `<table><tr><th>User</th><th>Role</th><th>Department</th><th>Authenticator</th><th>Locked</th><th>Actions</th></tr>` +
+    users.map(u => `<tr><td>${u.username}</td><td>${u.roles.join(", ")}</td><td>${u.department || ""}</td>
+      <td>${u.authenticator ? "yes" : "no"}</td><td>${u.locked ? "yes" : "no"}</td>
+      <td><button style="margin:0" onclick="adminAct('reset-otp','${u.username}')">Reset authenticator</button>
+          <button style="margin:0" onclick="adminAct('unlock','${u.username}')">Unlock</button></td></tr>`).join("") + "</table>";
+}
+
+async function adminAct(action, user) {
+  try { const d = await api(`/api/admin/${action}`, { username: user }, hdrs()); alertBox(d.message || "Done"); openResource("admin_users"); }
+  catch (e) { alertBox(e.message); }
+}
+function alertBox(t) { $("codesBox").textContent = t; $("codesBox").className = "msg ok"; }
+
+async function stepUp() {
+  try {
+    const d = await api("/api/stepup", { password: $("suPw").value, otp: $("suOtp").value }, { "X-Session": session });
+    $("suPw").value = ""; $("suOtp").value = "";
+    if (d.status === "success") { msg("stepUpMsg", "Verified ✓", true); await loadPortal(); if (lastResource) openResource(lastResource); }
+    else msg("stepUpMsg", d.message);
+  } catch (e) { msg("stepUpMsg", e.message); }
+}
+
+async function makeCodes() {
+  try {
+    const d = await api("/api/recovery/codes", {}, { "X-Session": session });
+    $("codesBox").innerHTML = `<b>${d.message}</b><pre style="font-size:13px">${d.codes.join("\n")}</pre>`;
+    $("codesBox").className = "msg";
+  } catch (e) { $("codesBox").textContent = e.message; $("codesBox").className = "msg err"; }
+}
+
+async function recover() {
+  try {
+    const d = await api("/api/recovery/use", { username: $("rUser").value.trim(), password: $("rPw").value, code: $("rCode").value.trim() });
+    $("rPw").value = "";
+    if (d.status === "recovered") $("recoverMsg").innerHTML = `<span class="ok">${d.message}</span><br>
+      <a href="${d.setup_url}" target="_blank">${d.setup_url}</a>`;
+    else msg("recoverMsg", d.message);
+  } catch (e) { msg("recoverMsg", e.message); }
+  if (testMode) loadLog();
+}
+
+async function loadLog() {
+  try {
+    const rows = await api("/api/log");
+    $("log").innerHTML = `<table class="log"><tr><th>Time</th><th>Event</th><th>User</th><th>Details</th></tr>` +
+      rows.map(r => { const { time, event, username, ...rest } = r;
+        return `<tr><td>${time.slice(11)}</td><td><b>${event}</b></td><td>${username}</td><td>${Object.entries(rest).map(([k, v]) => `${k}=${Array.isArray(v) ? v.join("; ") : v}`).join(" · ")}</td></tr>`; }).join("") + "</table>";
+  } catch (e) { $("log").textContent = e.message; }
+}
+
+(async () => {
+  const s = await api("/api/status");
+  testMode = s.test_mode;
+  $("health").innerHTML = `<span class="pill ${s.engine ? "on" : "off"}">Risk engine ${s.engine ? "✓" : "✗"}</span>` +
+    `<span class="pill ${s.keycloak ? "on" : "off"}">Keycloak ${s.keycloak ? "✓" : "✗"}</span>` +
+    (testMode ? `<span class="pill">test mode</span>` : "");
+  show("testCard", testMode); show("logCard", testMode);
+  if (testMode) loadLog();
+})();
+</script>
+</body>
+</html>

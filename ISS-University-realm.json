@@ -1,0 +1,169 @@
+{
+  "realm": "ISS-University",
+  "displayName": "ISS University Portal",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "resetPasswordAllowed": false,
+  "rememberMe": false,
+
+  "bruteForceProtected": true,
+  "permanentLockout": false,
+  "failureFactor": 5,
+  "waitIncrementSeconds": 60,
+  "maxFailureWaitSeconds": 900,
+  "minimumQuickLoginWaitSeconds": 60,
+  "quickLoginCheckMilliSeconds": 1000,
+  "maxDeltaTimeSeconds": 43200,
+
+  "eventsEnabled": true,
+  "eventsExpiration": 604800,
+  "adminEventsEnabled": true,
+  "adminEventsDetailsEnabled": true,
+
+  "passwordPolicy": "length(8) and upperCase(1) and lowerCase(1) and digits(1) and notUsername",
+
+  "otpPolicyType": "totp",
+  "otpPolicyAlgorithm": "HmacSHA1",
+  "otpPolicyDigits": 6,
+  "otpPolicyPeriod": 30,
+  "otpPolicyLookAheadWindow": 1,
+  "otpSupportedApplications": ["totpAppGoogleName", "totpAppMicrosoftAuthenticatorName", "totpAppFreeOTPName"],
+
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+
+  "attributes": {
+    "acr.loa.map": "{\"password\":\"1\",\"mfa\":\"2\"}"
+  },
+
+  "roles": {
+    "realm": [
+      { "name": "student", "description": "University student: view own courses and grades" },
+      { "name": "instructor", "description": "Instructor: manage grades for own courses" },
+      { "name": "admin", "description": "Portal administrator: manage user accounts" }
+    ]
+  },
+
+  "users": [
+    {
+      "username": "student1",
+      "email": "student1@iss-university.test",
+      "emailVerified": true,
+      "firstName": "Test",
+      "lastName": "Student",
+      "enabled": true,
+      "requiredActions": ["UPDATE_PASSWORD"],
+      "credentials": [{ "type": "password", "value": "Student1-ChangeMe", "temporary": true }],
+      "realmRoles": ["student", "default-roles-iss-university"],
+      "attributes": { "department": ["Computer Science"] }
+    },
+    {
+      "username": "instructor1",
+      "email": "instructor1@iss-university.test",
+      "emailVerified": true,
+      "firstName": "Test",
+      "lastName": "Instructor",
+      "enabled": true,
+      "requiredActions": ["UPDATE_PASSWORD"],
+      "credentials": [{ "type": "password", "value": "Instructor1-ChangeMe", "temporary": true }],
+      "realmRoles": ["instructor", "default-roles-iss-university"],
+      "attributes": { "department": ["Computer Science"] }
+    },
+    {
+      "username": "admin1",
+      "email": "admin1@iss-university.test",
+      "emailVerified": true,
+      "firstName": "Test",
+      "lastName": "Admin",
+      "enabled": true,
+      "requiredActions": ["UPDATE_PASSWORD"],
+      "credentials": [{ "type": "password", "value": "Admin1-ChangeMe", "temporary": true }],
+      "realmRoles": ["admin", "default-roles-iss-university"],
+      "attributes": { "department": ["IT Services"] }
+    }
+  ],
+
+  "clients": [
+    {
+      "clientId": "iss-portal",
+      "name": "ISS University Portal (integration)",
+      "description": "OIDC client used by the integration layer (Yaser) and the risk engine flow",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "rootUrl": "http://localhost:8000",
+      "redirectUris": [
+        "http://localhost:8000/*",
+        "http://127.0.0.1:8000/*",
+        "http://localhost:5000/*",
+        "http://localhost:3000/*"
+      ],
+      "webOrigins": ["+"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "+"
+      }
+    }
+  ],
+
+  "browserFlow": "browser-stepup",
+
+  "authenticationFlows": [
+    {
+      "alias": "browser-stepup",
+      "description": "Browser login with risk-based step-up: LoA 1 = password, LoA 2 = password + OTP",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        { "authenticator": "auth-cookie", "requirement": "ALTERNATIVE", "priority": 10, "autheticatorFlow": false, "userSetupAllowed": false },
+        { "flowAlias": "browser-stepup auth", "requirement": "ALTERNATIVE", "priority": 20, "autheticatorFlow": true, "userSetupAllowed": false }
+      ]
+    },
+    {
+      "alias": "browser-stepup auth",
+      "description": "Level conditions",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        { "flowAlias": "LoA1 password", "requirement": "CONDITIONAL", "priority": 10, "autheticatorFlow": true, "userSetupAllowed": false },
+        { "flowAlias": "LoA2 otp", "requirement": "CONDITIONAL", "priority": 20, "autheticatorFlow": true, "userSetupAllowed": false }
+      ]
+    },
+    {
+      "alias": "LoA1 password",
+      "description": "Level 1: username + password",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        { "authenticator": "conditional-level-of-authentication", "authenticatorConfig": "loa1-config", "requirement": "REQUIRED", "priority": 10, "autheticatorFlow": false, "userSetupAllowed": false },
+        { "authenticator": "auth-username-password-form", "requirement": "REQUIRED", "priority": 20, "autheticatorFlow": false, "userSetupAllowed": false }
+      ]
+    },
+    {
+      "alias": "LoA2 otp",
+      "description": "Level 2: one-time code (TOTP), enrolled on first use",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        { "authenticator": "conditional-level-of-authentication", "authenticatorConfig": "loa2-config", "requirement": "REQUIRED", "priority": 10, "autheticatorFlow": false, "userSetupAllowed": false },
+        { "authenticator": "auth-otp-form", "requirement": "REQUIRED", "priority": 20, "autheticatorFlow": false, "userSetupAllowed": true }
+      ]
+    }
+  ],
+
+  "authenticatorConfig": [
+    { "alias": "loa1-config", "config": { "loa-condition-level": "1", "loa-max-age": "36000" } },
+    { "alias": "loa2-config", "config": { "loa-condition-level": "2", "loa-max-age": "0" } }
+  ]
+}
