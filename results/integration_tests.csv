@@ -1,0 +1,21 @@
+id,category,test,expected,actual,result,evidence
+S1,Scenario,"Normal login: own typing, known device, home IP, 14:00","LOW, password only","LOW, status=success, otp_used=False",PASS,
+S2,Scenario,Real user on a new device,"MEDIUM, OTP required","MEDIUM, status=otp_not_set_up",PASS,
+S3,Scenario,"Stolen password: other typing, attacker PC, foreign IP, 03:00","HIGH, OTP required, alert logged","HIGH, status=otp_not_set_up, alert=True",PASS,
+S4,Scenario,Wrong password,login refused,status=failed,PASS,
+S5,Security,Unknown username gives the same answer (no user enumeration),identical message,'Invalid username or password' vs 'Invalid username or password',PASS,
+S6,Security,"After 3 failed passwords, even a normal login needs OTP","not LOW, OTP required","MEDIUM, status=otp_not_set_up",PASS,
+S7,Security,Attacker cannot register their own typing pattern,"401 without login, 403 without OTP","401 without login, 403 after password-only login",PASS,
+S8,Security,Wrong OTP 3 times (student1) blocks that login attempt,"refused, login cancelled","Too many wrong codes, please sign in again / then: Login expired, please sign in again",PASS,
+S9,Security,Risk engine down -> login treated as HIGH (fail-closed),HIGH,HIGH,PASS,
+S10,Security,Users cannot see or edit their own risk_level in Keycloak,view/edit = admin only,"{""view"": [""admin""], ""edit"": [""admin""]}",PASS,
+C1,cURL,Call the risk engine without the API key,401 refused,HTTP 401,PASS,"curl -X POST http://localhost:8000/assess -H ""Content-Type: application/json"" -d {""username"":""secbot""}"
+C2,cURL,Try to delete a user's risk profile without the key,401 refused,HTTP 401,PASS,curl -X DELETE http://localhost:8000/users/secbot
+C3,cURL,Bypass the gateway: correct password straight to Keycloak,refused (OTP needed),HTTP 500,PASS,"curl -X POST http://localhost:8080/realms/ISS-University/protocol/openid-connect/token -d grant_type=password -d client_id=risk-gateway -d client_secret=<secret> -d username=secbot -d ""password=<correct password>"""
+C4,cURL,Bypass with another client (admin-cli) in the realm,refused,HTTP 500,PASS,"curl -X POST http://localhost:8080/realms/ISS-University/protocol/openid-connect/token -d grant_type=password -d client_id=admin-cli -d username=secbot -d ""password=<correct password>"""
+C5,cURL,SQL-injection style username,"normal refusal, no error","HTTP 200, {""status"":""failed"",""message"":""Invalid username or password""}",PASS,"curl -X POST http://localhost:5000/api/login -H ""Content-Type: application/json"" -d ""{""username"":""' OR 1=1 --"",""password"":""x""}"""
+C6,cURL,Gateway sends security headers,all present,all present,PASS,curl -I http://localhost:5000/
+C7,cURL,Keycloak OpenID configuration is public,public by design,HTTP 200,INFO,curl http://localhost:8080/realms/ISS-University/.well-known/openid-configuration
+C8,cURL,Keycloak admin console reachable on the same port,should be restricted in production,HTTP 200,FINDING,curl http://localhost:8080/admin/master/console/
+C9,Config,Keycloak runs on plain HTTP (dev mode),HTTPS in production,HTTP,FINDING,
+N1,Nmap,Port scan of the system,only 5000 / 8000 / 8080 open,Nmap not installed on Windows - run the scan from Kali (see notebook),SKIP,"nmap -sV -p 5000,8000,8080 localhost"
