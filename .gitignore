@@ -1,0 +1,6 @@
+# secrets and per-machine data - never commit
+data/*
+!data/.gitkeep
+__pycache__/
+.ipynb_checkpoints/
+*.pyc
