@@ -148,9 +148,12 @@
 <script>
 let events = [], enrollEvents = [], loginId = null, session = null, testMode = false;
 
+// physical key for characters (same on key-down and key-up even if Shift is released first)
+const keyId = e => (e.key.length === 1 && e.code) ? e.code : e.key;
+
 function capture(el, arr) {
-  el.addEventListener("keydown", e => { if (e.key !== "Enter") arr().push({ key: e.key, type: "down", t: performance.now() }); });
-  el.addEventListener("keyup",   e => { if (e.key !== "Enter") arr().push({ key: e.key, type: "up",   t: performance.now() }); });
+  el.addEventListener("keydown", e => { if (e.key !== "Enter" && !e.repeat) arr().push({ key: keyId(e), type: "down", t: performance.now() }); });
+  el.addEventListener("keyup",   e => { if (e.key !== "Enter") arr().push({ key: keyId(e), type: "up",   t: performance.now() }); });
 }
 const pw = document.getElementById("password"), epw = document.getElementById("enrollPw");
 capture(pw, () => events); capture(epw, () => enrollEvents);
